@@ -379,7 +379,8 @@ def run(cfg: dict, log=print) -> dict:
     step("links", lambda: bing(site, bkey), "" if bkey else "set BING_API_KEY")
     qs = cfg.get("ai_questions", [])
     step("ai", lambda: ai(qs, domain, brand),
-         "" if qs and shutil.which("claude") else "needs ai_questions in the config and the claude CLI")
+         "add ai_questions to the config" if not qs else
+         "" if shutil.which("claude") else "the claude CLI is missing (on GitHub: set the CLAUDE_CODE_OAUTH_TOKEN secret)")
 
     prev = {k: load_prev(k, date) for k in cur}
     alerts, wins = diff(cur, prev)
