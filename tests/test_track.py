@@ -61,7 +61,16 @@ def test_api_parsers():
     lh = {"lighthouseResult": {"categories": {"performance": {"score": 0.87}}, "audits": {
         "largest-contentful-paint": {"numericValue": 2400.4}, "cumulative-layout-shift": {"numericValue": 0.01234},
         "total-blocking-time": {"numericValue": 150.2}}}}
-    assert track.psi([f"{S}/"], "k", get=lambda u: lh)[f"{S}/"] == {"perf": 87, "lcp_ms": 2400, "cls": 0.012, "tbt_ms": 150}
+    assert track.psi([f"{S}/"], "k", get=lambda u, timeout=0: lh)[f"{S}/"] == {"perf": 87, "lcp_ms": 2400, "cls": 0.012, "tbt_ms": 150}
+
+    calls = iter([OSError("timed out"), lh, OSError("x"), OSError("x")])
+
+    def flaky(u, timeout=0):
+        r = next(calls)
+        if isinstance(r, Exception):
+            raise r
+        return r
+    assert list(track.psi([f"{S}/", f"{S}/a/"], "k", get=flaky)) == [f"{S}/"]  # retried once; a page failing twice is dropped
 
     pages = iter([{"d": {"Links": [{"Url": f"{S}/", "Count": 3}], "TotalPages": 2}},
                   {"d": {"Links": [{"Url": f"{S}/a/", "Count": 1}], "TotalPages": 2}}])

@@ -157,6 +157,22 @@ def send(res: dict, report_html: str, user: str, password: str, to: str) -> None
     msg["From"], msg["To"] = user, to
     msg.set_content(text(res))
     msg.add_attachment(report_html.encode(), maintype="text", subtype="html", filename="seo-report.html")
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60) as s:
-        s.login(user, password)
-        s.send_message(msg)
+    password = password.replace(" ", "")  # Google shows app passwords in groups of four
+    errors = []
+    for connect in (lambda: smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60), _starttls):
+        try:
+            with connect() as s:
+                s.login(user.strip(), password)
+                s.send_message(msg)
+            return
+        except smtplib.SMTPAuthenticationError as e:
+            raise RuntimeError(f"Gmail refused the login for {user.strip()!r}: check GMAIL_USER and the app password ({e.smtp_code})") from None
+        except (smtplib.SMTPException, OSError) as e:
+            errors.append(f"{type(e).__name__}: {e}")
+    raise RuntimeError("could not send via Gmail: " + "; ".join(errors))
+
+
+def _starttls():
+    s = smtplib.SMTP("smtp.gmail.com", 587, timeout=60)
+    s.starttls()
+    return s

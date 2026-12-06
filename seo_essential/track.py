@@ -200,15 +200,26 @@ def audit(urls: list[str], ctx: Context, page_keywords: dict | None = None, get=
 
 def psi(urls: list[str], key: str, get=http_json) -> dict:
     """Lighthouse lab scores on mobile, which is what Google ranks on."""
-    out = {}
+    out, errors = {}, []
     for u in urls:
-        d = get(f"{PSI}?url={quote(u, safe='')}&strategy=mobile&category=performance&key={key}")
+        url = f"{PSI}?url={quote(u, safe='')}&strategy=mobile&category=performance&key={key}"
+        for attempt in range(2):  # slow pages sometimes time out once
+            try:
+                d = get(url, timeout=300)
+                break
+            except (RuntimeError, OSError) as e:
+                err = e
+        else:
+            errors.append(f"{u}: {err}")
+            continue
         lr = d["lighthouseResult"]
         a = lr["audits"]
         out[u] = {"perf": round(100 * (lr["categories"]["performance"]["score"] or 0)),
                   "lcp_ms": round(a["largest-contentful-paint"]["numericValue"]),
                   "cls": round(a["cumulative-layout-shift"]["numericValue"], 3),
                   "tbt_ms": round(a["total-blocking-time"]["numericValue"])}
+    if errors and not out:
+        raise RuntimeError("; ".join(errors))
     return out
 
 
