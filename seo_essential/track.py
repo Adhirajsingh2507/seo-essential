@@ -41,7 +41,11 @@ def http_json(url: str, body=None, token: str | None = None, timeout: int = 120)
         with urlopen(Request(url, data, headers), timeout=timeout) as r:
             return json.load(r)
     except HTTPError as e:
-        msg = e.read()[:400].decode("utf-8", "replace")
+        raw = e.read()[:4000].decode("utf-8", "replace")
+        try:
+            msg = json.loads(raw)["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            msg = raw[:300]
         raise RuntimeError(f"HTTP {e.code} from {urlparse(url).netloc}: {msg}") from None
 
 
