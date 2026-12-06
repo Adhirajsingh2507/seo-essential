@@ -1,0 +1,59 @@
+name: weekly SEO report
+
+on:
+  schedule:
+    - cron: "30 3 * * 1"   # Mondays 03:30 UTC = 09:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: write  # commits the history database and the latest report
+
+concurrency: track
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SEO_CACHE: data/seo.db   # history lives in the repo so every week can compare with the last
+      PAGESPEED_API_KEY: ${{ secrets.PAGESPEED_API_KEY }}
+      BING_API_KEY: ${{ secrets.BING_API_KEY }}
+      GMAIL_USER: ${{ secrets.GMAIL_USER }}
+      GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+      REPORT_TO: ${{ secrets.REPORT_TO }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e '.[track]'
+
+      - name: Google login (service account)
+        env:
+          GSC_CREDENTIALS: ${{ secrets.GSC_CREDENTIALS }}
+        if: env.GSC_CREDENTIALS != ''
+        run: |
+          printf '%s' "$GSC_CREDENTIALS" > "$RUNNER_TEMP/gsc.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gsc.json" >> "$GITHUB_ENV"
+
+      - name: Claude Code for AI-citation checks (optional)
+        if: env.CLAUDE_CODE_OAUTH_TOKEN != ''
+        run: npm i -g @anthropic-ai/claude-code
+
+      - run: seo track --config track.json --report reports/latest.html ${{ secrets.GMAIL_APP_PASSWORD != '' && '--email' || '' }}
+
+      - name: Save history
+        if: always()
+        run: |
+          git config user.name "seo-tracker"
+          git config user.email "seo-tracker@users.noreply.github.com"
+          git add -f data/seo.db reports/latest.html 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "weekly SEO snapshot $(date -u +%F)"
+          git push
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seo-report
+          path: reports/latest.html
