@@ -160,15 +160,19 @@ def send(res: dict, report_html: str, user: str, password: str, to: str) -> None
     password = password.replace(" ", "")  # Google shows app passwords in groups of four
     errors = []
     for connect in (lambda: smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60), _starttls):
+        stage = "connect"
         try:
             with connect() as s:
+                stage = "login"
                 s.login(user.strip(), password)
+                stage = "send"
                 s.send_message(msg)
             return
-        except smtplib.SMTPAuthenticationError as e:
-            raise RuntimeError(f"Gmail refused the login for {user.strip()!r}: check GMAIL_USER and the app password ({e.smtp_code})") from None
         except (smtplib.SMTPException, OSError) as e:
-            errors.append(f"{type(e).__name__}: {e}")
+            if stage == "login":  # Gmail now drops the connection instead of answering 535
+                raise RuntimeError(f"Gmail rejected the login for {user.strip()!r}. GMAIL_USER must be the full Gmail "
+                                   "address and GMAIL_APP_PASSWORD a 16-letter app password, not your normal password") from None
+            errors.append(f"{stage}: {type(e).__name__}: {e}")
     raise RuntimeError("could not send via Gmail: " + "; ".join(errors))
 
 
